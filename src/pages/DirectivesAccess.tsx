@@ -45,14 +45,16 @@ const DirectivesAccess = () => {
   const handleAccessDirectives = async (accessCode: string, formData: any) => {
     try {
       const apiUrl = "https://kytqqjnecezkxyhmmjrz.supabase.co/functions/v1/verifierCodeAcces";
-      const bruteForceIdentifier = `directives_access_${formData.firstName}_${formData.lastName}_${formData.birthDate}`;
       
       const response = await fetch(apiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          accessCode, patientName: `${formData.firstName} ${formData.lastName}`,
-          patientBirthDate: formData.birthDate, bruteForceIdentifier
+          accessCode,
+          firstName: formData.firstName,
+          lastName: formData.lastName,
+          birthDate: formData.birthDate,
+          bruteForceIdentifier: 'directives_access'
         })
       });
       

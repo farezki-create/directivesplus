@@ -7,6 +7,9 @@ export interface RequestBody {
   accessType?: string;
   patientName?: string;
   patientBirthDate?: string | Date;
+  firstName?: string;
+  lastName?: string;
+  birthDate?: string;
 }
 
 // Interface for standardized responses
