@@ -40,7 +40,6 @@ GRANT EXECUTE ON FUNCTION public.user_is_conversation_participant(uuid, uuid) TO
 --    sauf get_public_document qui exige un partage actif sur le document.
 GRANT EXECUTE ON FUNCTION public.get_institution_directives_complete(text, text, date, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.verify_symptom_shared_access(text, text, text, date) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.get_shared_documents_by_access_code(text, text, text, date) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_public_document(uuid) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.secure_document_access(uuid, text, inet, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.check_rate_limit_secure(text, text, integer, integer, inet, text) TO anon, authenticated;

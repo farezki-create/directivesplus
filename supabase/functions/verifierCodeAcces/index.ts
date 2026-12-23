@@ -4,7 +4,7 @@ import { corsHeaders } from "./corsHelpers.ts";
 import { RequestBody, StandardResponse } from "./types.ts";
 import { createSupabaseClient } from "./supabaseClient.ts";
 import { verifyAccessCode, normalizeDate } from "./accessCodeVerifier.ts";
-import { getClientIp, isRateLimited, recordAttempt } from "./rateLimit.ts";
+import { getClientIp, identityKey, isRateLimited, recordAttempt } from "./rateLimit.ts";
 import { getAuthenticatedUserDossier } from "./authenticatedAccess.ts";
 import { logAccessAttempt } from "./loggingService.ts";
 
@@ -82,7 +82,9 @@ serve(async (req: Request) => {
       const ip = getClientIp(req);
       const userAgent = req.headers.get("user-agent");
 
-      if (await isRateLimited(supabase, ip)) {
+      const idKey = await identityKey(firstName, lastName, birthDate);
+
+      if (await isRateLimited(supabase, ip, idKey)) {
         return json({
           success: false,
           error: "Trop de tentatives. Veuillez réessayer dans 15 minutes."
@@ -96,7 +98,7 @@ serve(async (req: Request) => {
         bruteForceIdentifier
       );
 
-      await recordAttempt(supabase, ip, result.success, userAgent);
+      await recordAttempt(supabase, ip, idKey, result.success, userAgent);
 
       if (!result.success) {
         await logAccessAttempt(supabase, null, false, "Tentative d'accès par code échouée");

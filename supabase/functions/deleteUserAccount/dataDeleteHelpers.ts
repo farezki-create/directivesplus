@@ -83,12 +83,20 @@ export async function deleteUserData(
   const results: DeletionOperationResult[] = [];
 
   // 1. Dossiers médicaux : reliés au compte uniquement par le code d'accès.
-  const codes = [
-    ...(await selectIds("document_access_codes", supabase.from("document_access_codes").select("access_code").eq("user_id", userId), "access_code")),
-    ...(await selectIds("shared_profiles", supabase.from("shared_profiles").select("access_code").eq("user_id", userId), "access_code")),
-  ];
-  if (codes.length > 0) {
-    const dossierIds = await selectIds("dossiers_medicaux", supabase.from("dossiers_medicaux").select("id").in("code_acces", codes));
+  // Seuls les codes de document_access_codes font foi (contrainte d'unicité :
+  // un code ne peut appartenir qu'à un compte). Un code que l'utilisateur a pu
+  // saisir librement ailleurs (shared_profiles, profil) ne prouve rien, et un
+  // code également revendiqué par un autre compte n'est jamais utilisé.
+  const ownCodes = await selectIds("document_access_codes", supabase.from("document_access_codes").select("access_code").eq("user_id", userId), "access_code");
+  if (ownCodes.length > 0) {
+    const claimedElsewhere = new Set([
+      ...(await selectIds("shared_profiles", supabase.from("shared_profiles").select("access_code").in("access_code", ownCodes).neq("user_id", userId), "access_code")),
+      ...(await selectIds("profiles", supabase.from("profiles").select("medical_access_code").in("medical_access_code", ownCodes).neq("id", userId), "medical_access_code")),
+    ]);
+    const codes = ownCodes.filter((code) => !claimedElsewhere.has(code));
+    const dossierIds = codes.length > 0
+      ? await selectIds("dossiers_medicaux", supabase.from("dossiers_medicaux").select("id").in("code_acces", codes))
+      : [];
     if (dossierIds.length > 0) {
       await run(results, "logs_acces", supabase.from("logs_acces").delete().in("dossier_id", dossierIds));
       await run(results, "dossiers_medicaux", supabase.from("dossiers_medicaux").delete().in("id", dossierIds));

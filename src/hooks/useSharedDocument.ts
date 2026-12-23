@@ -6,7 +6,6 @@ import { SharedDocument } from "./shared-document/sharedDocumentTypes";
 import { 
   runComprehensiveDiagnostics,
   checkProfilesTable,
-  testRpcFunction,
   runExplicitTableSearches,
   runFinalDiagnostic
 } from "./shared-document/sharedDocumentDiagnostics";
@@ -41,7 +40,6 @@ export const useSharedDocument = () => {
         const { exactMatch } = await searchExactMatch(shareCode);
         const { accessCodes } = await searchAccessCodes(shareCode);
         
-        await testRpcFunction(shareCode);
         await runExplicitTableSearches(shareCode);
 
         if (exactMatch && exactMatch.length > 0) {
