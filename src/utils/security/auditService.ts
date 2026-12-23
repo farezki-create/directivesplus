@@ -32,19 +32,24 @@ class AuditService {
         session_id: event.session_id || this.getSessionId()
       };
 
-      // En production, ceci serait envoyé vers une table d'audit sécurisée
+      // Table d'audit réelle. L'adresse IP n'est pas envoyée : le navigateur
+      // ne la connaît pas de façon fiable et la colonne est de type inet.
       const { error } = await supabase
-        .from('access_logs')
+        .from('security_audit_logs')
         .insert({
-          user_id: event.user_id,
-          access_type: event.event_type,
-          resource_type: event.resource_type || 'unknown',
-          resource_id: event.resource_id,
-          ip_address: auditRecord.ip_address,
+          user_id: event.user_id ?? null,
+          event_type: event.event_type,
           user_agent: auditRecord.user_agent,
-          success: event.success,
-          details: JSON.stringify(auditRecord.details),
-          timestamp: auditRecord.timestamp
+          risk_level: event.success ? 'low' : 'medium',
+          details: {
+            resource_type: event.resource_type || 'unknown',
+            resource_id: event.resource_id ?? null,
+            success: event.success,
+            error_message: event.error_message ?? null,
+            session_id: auditRecord.session_id,
+            timestamp: auditRecord.timestamp,
+            details: auditRecord.details
+          }
         });
 
       if (error) {
