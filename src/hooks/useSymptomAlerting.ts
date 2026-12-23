@@ -150,6 +150,7 @@ export const useSymptomAlerting = () => {
           console.error('Erreur lors de la création de l\'alerte:', alertError);
         }
 
+        let alertSent = false;
         try {
           const alertData = {
             patient_id: user.id,
@@ -164,16 +165,26 @@ export const useSymptomAlerting = () => {
 
           if (alertFunctionError) {
             console.error('Erreur Edge Function:', alertFunctionError);
+          } else {
+            alertSent = true;
           }
         } catch (functionError) {
           console.error('Erreur lors de l\'appel à l\'Edge Function:', functionError);
         }
 
-        toast({
-          title: "🚨 Alerte envoyée",
-          description: `Vos contacts ont été notifiés de votre état critique (seuil: ${threshold})`,
-          variant: "destructive"
-        });
+        if (alertSent) {
+          toast({
+            title: "🚨 Alerte envoyée",
+            description: `Vos contacts ont été notifiés de votre état critique (seuil: ${threshold})`,
+            variant: "destructive"
+          });
+        } else {
+          toast({
+            title: "⚠️ Alerte non envoyée",
+            description: "Vos contacts n'ont pas pu être prévenus. Contactez-les directement ou appelez le 15 en cas d'urgence.",
+            variant: "destructive"
+          });
+        }
 
         return { shouldAlert: true, criticalSymptoms, redirectToAlerts: false };
       } else {
