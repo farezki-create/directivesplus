@@ -48,8 +48,11 @@ export const useDirectivesAccess = () => {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            accessCode: accessCode,
-            bruteForceIdentifier: `directives_public_${firstName}_${lastName}`
+            accessCode: accessCode.trim(),
+            firstName: firstName.trim(),
+            lastName: lastName.trim(),
+            birthDate: formattedDate,
+            bruteForceIdentifier: 'directives_public'
           })
         });
         

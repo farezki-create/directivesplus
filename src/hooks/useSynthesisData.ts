@@ -117,19 +117,12 @@ export const useSynthesisData = (userId?: string) => {
     if (!userId) return;
     
     try {
-      // Dans une implémentation réelle, nous récupérerions ces données de la base de données
-      // Pour l'instant, nous allons simuler quelques phrases d'exemple
-      
-      const examplePhrasesData = [
-        "Je souhaite être accompagné(e) dans la dignité jusqu'à la fin.",
-        "Je souhaite que l'on privilégie mon confort et la qualité de ma fin de vie plutôt que sa durée."
-      ];
-      
-      const customPhrasesData = [
-        "Je souhaite que ma famille soit présente autant que possible.",
-        "J'aimerais que l'on me lise des poèmes ou qu'on me fasse écouter de la musique classique."
-      ];
-      
+      // Les phrases choisies par l'utilisateur ne sont pas encore persistées.
+      // Ne jamais injecter de contenu par défaut : ces phrases sont imprimées
+      // dans le PDF des directives comme volontés du patient.
+      const examplePhrasesData: string[] = [];
+      const customPhrasesData: string[] = [];
+
       setExamplePhrases(examplePhrasesData);
       setCustomPhrases(customPhrasesData);
       

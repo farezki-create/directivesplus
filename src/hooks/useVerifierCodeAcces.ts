@@ -15,7 +15,11 @@ interface VerificationResult {
 export const useVerifierCodeAcces = () => {
   const [loading, setLoading] = useState(false);
 
-  const verifierCode = async (accessCode: string, bruteForceIdentifier: string): Promise<VerificationResult | null> => {
+  const verifierCode = async (
+    accessCode: string,
+    identity: { firstName: string; lastName: string; birthDate: string },
+    accessContext = 'directives_public'
+  ): Promise<VerificationResult | null> => {
     setLoading(true);
     try {
       const apiUrl = "https://kytqqjnecezkxyhmmjrz.supabase.co/functions/v1/verifierCodeAcces";
@@ -27,7 +31,10 @@ export const useVerifierCodeAcces = () => {
         },
         body: JSON.stringify({
           accessCode: accessCode,
-          bruteForceIdentifier: bruteForceIdentifier
+          firstName: identity.firstName,
+          lastName: identity.lastName,
+          birthDate: identity.birthDate,
+          bruteForceIdentifier: accessContext
         })
       });
       

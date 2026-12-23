@@ -18,18 +18,6 @@ export const checkProfilesTable = async (shareCode: string) => {
   return { profilesData, profilesError };
 };
 
-export const testRpcFunction = async (shareCode: string) => {
-  try {
-    const { data: rpcResult, error: rpcError } = await supabase
-      .rpc('get_shared_documents_by_access_code', { 
-        input_access_code: shareCode 
-      });
-    return { rpcResult, rpcError };
-  } catch (rpcErr) {
-    return { rpcResult: null, rpcError: rpcErr };
-  }
-};
-
 export const runExplicitTableSearches = async (shareCode: string) => {
   const { data: sharedDocsData, error: sharedDocsError } = await supabase
     .from('shared_documents')

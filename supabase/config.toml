@@ -11,14 +11,14 @@ max_rows = 10000
 [db]
 port = 54322
 shadow_port = 54320
-major_version = 15
+major_version = 17
 max_connections = 200
 
 [studio]
 enabled = true
 port = 54323
 
-[inbucket]
+[local_smtp]
 enabled = true
 port = 54324
 smtp_port = 54325
@@ -41,7 +41,7 @@ security_update_password_require_reauthentication = true
 enable_signup = true
 enable_confirmations = true
 password_min_length = 8
-password_requirements = ["lowercase", "uppercase", "numbers"]
+password_requirements = "lower_upper_letters_digits"
 
 [auth.email]
 enable_signup = true
@@ -60,16 +60,38 @@ email_change = {period = "1h", requests = 10}
 enabled = true
 port = 54327
 
-[functions.send-sms-code]
+# Etat actuel en production : chaque fonction verifie elle-meme l'appelant.
+[functions.accessSharedProfile]
+verify_jwt = false
+
+[functions.create-checkout]
+verify_jwt = false
+
+[functions.create-payment]
+verify_jwt = false
+
+[functions.create-paypal-payment]
+verify_jwt = false
+
+[functions.deleteUserAccount]
+verify_jwt = false
+
+[functions.manage-alert-settings]
 verify_jwt = false
 
 [functions.send-auth-email]
 verify_jwt = false
 
-[functions.send-twilio-sms]
+[functions.send-symptom-alert]
 verify_jwt = false
 
-[functions.send-auth-code]
+[functions.send-test-alert]
+verify_jwt = false
+
+[functions.send-verification-code]
+verify_jwt = false
+
+[functions.verifierCodeAcces]
 verify_jwt = false
 
 [analytics]

@@ -41,8 +41,11 @@ export const usePublicDirectivesAccess = (isAuthenticated: boolean) => {
     
     setPublicAccessLoading(true);
     try {
-      const result = await verifierCode(formData.accessCode,
-        `directives_public_${formData.firstName}_${formData.lastName}`);
+      const result = await verifierCode(formData.accessCode, {
+        firstName: formData.firstName,
+        lastName: formData.lastName,
+        birthDate: formData.birthDate
+      });
       
       if (!validateDossierResponse({ success: !!result, dossier: result, error: !result ? "Code invalide" : null })) {
         setPublicAccessLoading(false);

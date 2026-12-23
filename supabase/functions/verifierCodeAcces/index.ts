@@ -3,7 +3,8 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { corsHeaders } from "./corsHelpers.ts";
 import { RequestBody, StandardResponse } from "./types.ts";
 import { createSupabaseClient } from "./supabaseClient.ts";
-import { verifyAccessCode } from "./accessCodeVerifier.ts";
+import { verifyAccessCode, normalizeDate } from "./accessCodeVerifier.ts";
+import { getClientIp, identityKey, isRateLimited, recordAttempt } from "./rateLimit.ts";
 import { getAuthenticatedUserDossier } from "./authenticatedAccess.ts";
 import { logAccessAttempt } from "./loggingService.ts";
 
@@ -57,27 +58,53 @@ serve(async (req: Request) => {
     } 
     
     else if (accessCode) {
+      const json = (body: unknown, status: number) =>
+        new Response(JSON.stringify(body), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          status,
+        });
+
+      // Le code seul ne suffit pas : l'identité complète est obligatoire.
+      const firstName = typeof requestBody.firstName === "string" ? requestBody.firstName.trim() : "";
+      const lastName = typeof requestBody.lastName === "string" ? requestBody.lastName.trim() : "";
+      const birthDate = normalizeDate(requestBody.birthDate ?? patientBirthDate);
+
+      if (
+        typeof accessCode !== "string" || accessCode.trim().length < 4 || accessCode.length > 64 ||
+        !firstName || !lastName || !birthDate || firstName.length > 100 || lastName.length > 100
+      ) {
+        return json({
+          success: false,
+          error: "Nom, prénom, date de naissance et code d'accès sont requis"
+        }, 400);
+      }
+
+      const ip = getClientIp(req);
+      const userAgent = req.headers.get("user-agent");
+
+      const idKey = await identityKey(firstName, lastName, birthDate);
+
+      if (await isRateLimited(supabase, ip, idKey)) {
+        return json({
+          success: false,
+          error: "Trop de tentatives. Veuillez réessayer dans 15 minutes."
+        }, 429);
+      }
+
       const result = await verifyAccessCode(
-        supabase, 
-        accessCode, 
-        bruteForceIdentifier,
-        patientName,
-        patientBirthDate
+        supabase,
+        accessCode,
+        { firstName, lastName, birthDate },
+        bruteForceIdentifier
       );
 
+      await recordAttempt(supabase, ip, idKey, result.success, userAgent);
+
       if (!result.success) {
-        await logAccessAttempt(
-          supabase,
-          null, 
-          false, 
-          `Tentative échouée avec code: ${accessCode}, Identifiant: ${bruteForceIdentifier || 'direct'}`
-        );
+        await logAccessAttempt(supabase, null, false, "Tentative d'accès par code échouée");
       }
-      
-      return new Response(JSON.stringify(result), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-        status: result.success ? 200 : 400,
-      });
+
+      return json(result, result.success ? 200 : 400);
     }
 
     return new Response(
@@ -97,7 +124,7 @@ serve(async (req: Request) => {
     return new Response(
       JSON.stringify({
         success: false,
-        error: error.message || "Une erreur est survenue lors de la vérification"
+        error: "Une erreur est survenue lors de la vérification"
       }),
       {
         headers: { ...corsHeaders, "Content-Type": "application/json" },

@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, Navigate, useParams, useLocation } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { SecurityProvider } from "@/components/security/SecurityProvider";
 import ProtectedRoute from "@/components/ProtectedRoute";
@@ -49,6 +49,25 @@ const AdminAuditUnified = lazy(() => import("./pages/AdminAuditUnified"));
 const AlertContactsPage = lazy(() => import("./pages/AlertContactsPage"));
 const AlertManagementPage = lazy(() => import("./pages/AlertManagementPage"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const PdfViewer = lazy(() => import("./pages/PdfViewer"));
+const PersonneConfiance = lazy(() => import("./pages/PersonneConfiance"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Comments = lazy(() => import("./pages/Comments"));
+const ConditionsGeneralesUtilisation = lazy(() => import("./pages/ConditionsGeneralesUtilisation"));
+const AnalyseImpactProtectionDonnees = lazy(() => import("./pages/AnalyseImpactProtectionDonnees"));
+const PolitiqueSauvegarde = lazy(() => import("./pages/PolitiqueSauvegarde"));
+const ProcedureViolationDonnees = lazy(() => import("./pages/ProcedureViolationDonnees"));
+const DemandeAbonnementInstitutionnel = lazy(() => import("./pages/DemandeAbonnementInstitutionnel"));
+const AccesSoinsPalliatifs = lazy(() => import("./pages/AccesSoinsPalliatifs"));
+
+// Les QR codes des cartes d'accès utilisent /pdf-viewer/<id> ; la visionneuse lit ?id=
+const PdfViewerByPath = () => {
+  const { id } = useParams();
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  if (id) params.set("id", id);
+  return <Navigate to={`/pdf-viewer?${params.toString()}`} replace />;
+};
 
 const PageLoader = () => (
   <div className="min-h-screen bg-background flex items-center justify-center">
@@ -114,6 +133,19 @@ function App() {
                     <Route path="/alertes" element={<AlertesSoignants />} />
                     <Route path="/alert-contacts" element={<AlertContactsPage />} />
                     <Route path="/alert-management" element={<AlertManagementPage />} />
+                    <Route path="/pdf-viewer" element={<PdfViewer />} />
+                    <Route path="/pdf-viewer/:id" element={<PdfViewerByPath />} />
+                    <Route path="/personne-confiance" element={<PersonneConfiance />} />
+                    <Route path="/dashboard" element={<Dashboard />} />
+                    <Route path="/commentaires" element={<Comments />} />
+                    <Route path="/conditions-generales-utilisation" element={<ConditionsGeneralesUtilisation />} />
+                    <Route path="/analyse-impact-protection-donnees" element={<AnalyseImpactProtectionDonnees />} />
+                    <Route path="/politique-sauvegarde" element={<PolitiqueSauvegarde />} />
+                    <Route path="/procedure-violation-donnees" element={<ProcedureViolationDonnees />} />
+                    <Route path="/demande-abonnement-institutionnel" element={<DemandeAbonnementInstitutionnel />} />
+                    <Route path="/acces-soins-palliatifs" element={<AccesSoinsPalliatifs />} />
+                    <Route path="/security-dashboard" element={<Navigate to="/admin/audit?tab=security" replace />} />
+                    <Route path="/rls-audit" element={<Navigate to="/admin/audit?tab=rls" replace />} />
                     <Route 
                       path="/admin" 
                       element={
