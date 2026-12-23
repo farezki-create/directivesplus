@@ -20,7 +20,7 @@ serve(withErrorHandler(async (req: Request) => {
   }
 
   try {
-    const { error, userId, supabase, adminAuthClient } = await validateAuth(req);
+    const { error, userId, email, supabase, adminAuthClient } = await validateAuth(req);
     
     if (error) {
       return error;
@@ -28,21 +28,15 @@ serve(withErrorHandler(async (req: Request) => {
 
     await logAccountDeletion(supabase, userId, true, "Deletion process started");
     
-    const deletionResults = await deleteUserData(supabase, userId);
-    
-    const criticalFailures = deletionResults.filter(result => 
-      !result.success && ['profiles', 'directives', 'pdf_documents'].includes(result.table)
-    );
-    
-    if (criticalFailures.length > 0) {
-      console.error('Critical data deletion failures:', criticalFailures);
-      await logAccountDeletion(supabase, userId, false, `Critical failures: ${criticalFailures.map(f => f.table).join(', ')}`);
-      
-      return createErrorResponse(
-        "Failed to delete critical user data", 
-        500, 
-        `Critical tables failed: ${criticalFailures.map(f => f.table).join(', ')}`
-      );
+    let deletionResults;
+    try {
+      deletionResults = await deleteUserData(supabase, userId, email);
+    } catch (dataError) {
+      const step = dataError instanceof Error ? dataError.message : String(dataError);
+      console.error('Data deletion failed:', step);
+      await logAccountDeletion(supabase, userId, false, `Data deletion failed: ${step}`);
+      // Le compte n'est pas supprimé tant que les données ne le sont pas toutes.
+      return createErrorResponse("Failed to delete user data, account kept", 500);
     }
     
     const { error: deleteError } = await adminAuthClient.deleteUser(userId);
@@ -53,8 +47,7 @@ serve(withErrorHandler(async (req: Request) => {
       
       return createErrorResponse(
         "Failed to delete user account from authentication system", 
-        500, 
-        deleteError.message
+        500
       );
     }
 
@@ -62,7 +55,6 @@ serve(withErrorHandler(async (req: Request) => {
     
     return createSuccessResponse({
       message: "Account and associated data successfully deleted",
-      deletionResults,
       deletedUserId: userId
     });
     
@@ -72,8 +64,7 @@ serve(withErrorHandler(async (req: Request) => {
     
     return createErrorResponse(
       "An unexpected error occurred during account deletion", 
-      500, 
-      errorMessage
+      500
     );
   }
 }));

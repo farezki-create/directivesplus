@@ -19,8 +19,7 @@ export function withErrorHandler(fn: (req: Request) => Promise<Response>) {
       // Create standardized error response
       return createErrorResponse(
         "An error occurred while processing the request", 
-        status, 
-        error instanceof Error ? error.message : String(error)
+        status
       );
     }
   };

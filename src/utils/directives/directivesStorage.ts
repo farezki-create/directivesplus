@@ -18,44 +18,52 @@ export const saveDirectivesWithDualStorage = async (
       throw new Error("Aucune donnée PDF n'a été générée. Veuillez réessayer.");
     }
     
-    // 1. Supprimer l'ancien document de directives anticipées dans pdf_documents
-    try {
-      const { error: deleteError } = await supabase
-        .from('pdf_documents')
-        .delete()
-        .eq('user_id', options.userId)
-        .ilike('description', '%directives anticipées%');
-      
-      if (deleteError) {
-        console.warn("Erreur lors de la suppression de l'ancien document:", deleteError);
-      }
-    } catch (deleteErr) {
-      console.warn("Erreur lors de la suppression de l'ancien document:", deleteErr);
-    }
-    
-    // 2. Sauvegarde du nouveau document dans la bibliothèque personnelle (pdf_documents)
+    // 1. Enregistrer d'abord le nouveau document : en cas d'échec, l'ancien reste intact.
     const savedData = await savePdfToDatabase({
       userId: options.userId,
       pdfOutput: options.pdfOutput,
       description: options.description
     });
+
+    const newDocumentId = savedData?.[0]?.id;
+    if (!newDocumentId) {
+      throw new Error("Le document n'a pas pu être enregistré. Vos directives précédentes sont conservées.");
+    }
+
+    // 2. Seulement ensuite, retirer les anciennes versions (jamais le document qui vient d'être créé).
+    const { error: deleteError } = await supabase
+      .from('pdf_documents')
+      .delete()
+      .eq('user_id', options.userId)
+      .ilike('description', '%directives anticipées%')
+      .neq('id', newDocumentId);
+
+    if (deleteError) {
+      console.warn("Anciennes versions non supprimées:", deleteError);
+    }
     
     // 3. Sauvegarde dans le système d'accès par code (dossiers_medicaux)
-    const { data: accessCodes } = await supabase
+    const { data: accessCodes, error: accessCodesError } = await supabase
       .from('document_access_codes')
       .select('access_code')
       .eq('user_id', options.userId)
       .eq('is_full_access', false)
       .order('created_at', { ascending: false })
       .limit(1);
+
+    if (accessCodesError) {
+      throw new Error("Impossible de lire le code d'accès: " + accessCodesError.message);
+    }
     
     let accessCode: string;
     
     if (accessCodes && accessCodes.length > 0) {
       accessCode = accessCodes[0].access_code;
     } else {
-      const randomCode = Math.random().toString(36).substring(2, 8).toUpperCase();
-      accessCode = randomCode;
+      // Code tiré d'un générateur cryptographique, sans caractères ambigus (0/O, 1/I).
+      const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      const bytes = crypto.getRandomValues(new Uint8Array(10));
+      accessCode = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
       
       const { error: accessCodeError } = await supabase
         .from('document_access_codes')
@@ -87,11 +95,15 @@ export const saveDirectivesWithDualStorage = async (
       }
     };
     
-    const { data: existingDossier } = await supabase
+    const { data: existingDossier, error: existingDossierError } = await supabase
       .from("dossiers_medicaux")
       .select("id")
       .eq("code_acces", accessCode)
       .maybeSingle();
+
+    if (existingDossierError) {
+      throw new Error("Impossible de lire le dossier médical: " + existingDossierError.message);
+    }
     
     if (existingDossier) {
       const { error: updateError } = await supabase
@@ -121,7 +133,7 @@ export const saveDirectivesWithDualStorage = async (
     
     return { 
       success: true, 
-      documentId: savedData?.[0]?.id,
+      documentId: newDocumentId,
       accessCode
     };
   } catch (error: any) {

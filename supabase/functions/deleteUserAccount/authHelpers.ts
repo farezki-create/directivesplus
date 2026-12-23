@@ -38,6 +38,7 @@ export async function validateAuth(req: Request) {
 
   return { 
     userId: userResponse.user.id,
+    email: userResponse.user.email,
     supabase,
     adminAuthClient: supabase.auth.admin
   };

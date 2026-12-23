@@ -1,64 +1,125 @@
-
 import { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 import { DeletionOperationResult } from "./types.ts";
 
 /**
- * Interface to define deletion operation
+ * Suppression des données d'un compte.
+ *
+ * La plupart des tables ont une clé étrangère ON DELETE CASCADE vers
+ * auth.users : elles sont vidées, dans une seule transaction, par la
+ * suppression du compte d'authentification. Ce module traite ce que cette
+ * cascade ne couvre pas : tables sans clé étrangère, clés sans cascade (qui
+ * bloqueraient la suppression du compte), dossiers liés par code d'accès et
+ * fichiers du stockage.
+ *
+ * Toute erreur interrompt le traitement : le compte n'est supprimé que si
+ * tout ce qui précède a réussi. L'opération peut être relancée sans risque.
  */
-interface DeleteOperation {
-  table: string;
-  description: string;
+
+class StepError extends Error {
+  constructor(public step: string, message: string) {
+    super(`${step}: ${message}`);
+  }
 }
 
-/**
- * Define all delete operations in the correct order to avoid foreign key constraint violations
- */
-const deleteOperations: DeleteOperation[] = [
-  { table: "questionnaire_preferences_responses", description: "Questionnaire preferences responses" },
-  { table: "questionnaire_responses", description: "Questionnaire responses" },
-  { table: "questionnaire_synthesis", description: "Questionnaire synthesis" },
-  { table: "questionnaire_medical", description: "Medical questionnaire" },
-  { table: "user_signatures", description: "Signatures" },
-  { table: "trusted_persons", description: "Trusted persons" },
-  { table: "pdf_documents", description: "PDF documents" },
-  { table: "medical_documents", description: "Medical documents" },
-  { table: "medical_data", description: "Medical data" },
-  { table: "document_access_logs", description: "Access logs" },
-  { table: "document_access_codes", description: "Document access codes" },
-  { table: "directives", description: "Directives" },
-  { table: "advance_directives", description: "Advanced directives" },
-  { table: "orders", description: "Orders" },
-  { table: "reviews", description: "Reviews" },
-  { table: "profiles", description: "Profile" },
-];
+async function run(
+  results: DeletionOperationResult[],
+  step: string,
+  query: PromiseLike<{ error: { message: string } | null }>
+) {
+  const { error } = await query;
+  if (error) throw new StepError(step, error.message);
+  results.push({ table: step, success: true });
+}
 
-/**
- * Delete all user data from the database
- * @param supabase Supabase client
- * @param userId User ID
- * @returns Results of deletion operations
- */
-export async function deleteUserData(supabase: SupabaseClient, userId: string): Promise<DeletionOperationResult[]> {
+async function selectIds(
+  step: string,
+  query: PromiseLike<{ data: any[] | null; error: { message: string } | null }>,
+  column = "id"
+): Promise<string[]> {
+  const { data, error } = await query;
+  if (error) throw new StepError(step, error.message);
+  return (data || []).map((row) => row[column]).filter(Boolean);
+}
+
+/** Liste récursivement les fichiers d'un dossier d'un bucket. */
+async function listFiles(supabase: SupabaseClient, bucket: string, folder: string, depth = 0): Promise<string[]> {
+  if (depth > 5) return [];
+  const paths: string[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await supabase.storage.from(bucket).list(folder, { limit: 1000, offset });
+    if (error) throw new StepError(`storage:${bucket}`, error.message);
+    for (const entry of data || []) {
+      const path = `${folder}/${entry.name}`;
+      if (entry.id === null) {
+        paths.push(...(await listFiles(supabase, bucket, path, depth + 1)));
+      } else {
+        paths.push(path);
+      }
+    }
+    if (!data || data.length < 1000) break;
+  }
+  return paths;
+}
+
+async function deleteUserFiles(supabase: SupabaseClient, userId: string, results: DeletionOperationResult[]) {
+  const { data: buckets, error } = await supabase.storage.listBuckets();
+  if (error) throw new StepError("storage", error.message);
+
+  for (const bucket of buckets || []) {
+    const paths = await listFiles(supabase, bucket.id, userId);
+    for (let i = 0; i < paths.length; i += 100) {
+      const { error: removeError } = await supabase.storage.from(bucket.id).remove(paths.slice(i, i + 100));
+      if (removeError) throw new StepError(`storage:${bucket.id}`, removeError.message);
+    }
+    results.push({ table: `storage:${bucket.id} (${paths.length})`, success: true });
+  }
+}
+
+export async function deleteUserData(
+  supabase: SupabaseClient,
+  userId: string,
+  email?: string | null
+): Promise<DeletionOperationResult[]> {
   const results: DeletionOperationResult[] = [];
-  
-  for (const operation of deleteOperations) {
-    try {
-      await supabase
-        .from(operation.table)
-        .delete()
-        .eq("user_id", userId);
-      
-      results.push({table: operation.table, success: true});
-    } catch (err) {
-      console.error(`Error deleting ${operation.description}:`, err);
-      results.push({
-        table: operation.table, 
-        success: false, 
-        error: err instanceof Error ? err.message : String(err)
-      });
-      // Continue even if there's an error
+
+  // 1. Dossiers médicaux : reliés au compte uniquement par le code d'accès.
+  const codes = [
+    ...(await selectIds("document_access_codes", supabase.from("document_access_codes").select("access_code").eq("user_id", userId), "access_code")),
+    ...(await selectIds("shared_profiles", supabase.from("shared_profiles").select("access_code").eq("user_id", userId), "access_code")),
+  ];
+  if (codes.length > 0) {
+    const dossierIds = await selectIds("dossiers_medicaux", supabase.from("dossiers_medicaux").select("id").in("code_acces", codes));
+    if (dossierIds.length > 0) {
+      await run(results, "logs_acces", supabase.from("logs_acces").delete().in("dossier_id", dossierIds));
+      await run(results, "dossiers_medicaux", supabase.from("dossiers_medicaux").delete().in("id", dossierIds));
     }
   }
-  
+
+  // 2. Demandes d'accès rattachées aux données de l'utilisateur (clés sans cascade).
+  const medicalDataIds = await selectIds("medical_data", supabase.from("medical_data").select("id").eq("user_id", userId));
+  if (medicalDataIds.length > 0) {
+    await run(results, "medical_data_access_requests", supabase.from("medical_data_access_requests").delete().in("medical_data_id", medicalDataIds));
+  }
+  const advanceDirectiveIds = await selectIds("advance_directives", supabase.from("advance_directives").select("id").eq("user_id", userId));
+  if (advanceDirectiveIds.length > 0) {
+    await run(results, "access_requests", supabase.from("access_requests").delete().in("directive_id", advanceDirectiveIds));
+  }
+
+  // 3. Suivi des symptômes et alertes (notifications avant contacts et suivi).
+  for (const table of ["alert_notifications_sent", "patient_alert_contacts", "patient_alert_settings", "symptom_tracking", "symptomes", "alertes"]) {
+    await run(results, table, supabase.from(table).delete().eq("patient_id", userId));
+  }
+
+  // 4. Tables sans cascade ou sans clé étrangère vers le compte.
+  for (const table of ["feedback_responses", "uploaded_documents", "document_access_logs", "institution_access_logs"]) {
+    await run(results, table, supabase.from(table).delete().eq("user_id", userId));
+  }
+  if (email) {
+    await run(results, "user_otp", supabase.from("user_otp").delete().eq("email", email));
+  }
+
+  // 5. Fichiers du stockage (dossier au nom de l'identifiant utilisateur).
+  await deleteUserFiles(supabase, userId, results);
+
   return results;
 }
