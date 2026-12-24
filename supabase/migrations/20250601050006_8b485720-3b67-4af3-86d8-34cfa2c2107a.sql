@@ -1,0 +1,5 @@
+-- Migration appliquée directement en production (historique Supabase,
+-- version 20250601050006) avant que le dépôt ne suive les migrations.
+-- Ce fichier ne fait que réserver son numéro pour que l'historique du dépôt
+-- corresponde à celui de la base. Le SQL d'origine est conservé en base dans
+-- supabase_migrations.schema_migrations (colonne statements).
